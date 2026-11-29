@@ -1888,8 +1888,8 @@ table.data-table tr:hover td{ background:rgba(21,122,140,0.05); }
               '<div class="form-field"><label>Zaman Dilimi</label><select name="timeSlot">'+
                 ["sabah","ogle","tam-gun"].map(v=>'<option value="'+v+'" '+(editing&&editing.timeSlot===v?"selected":"")+'>'+(v==="sabah"?"Sabah":v==="ogle"?"Öğlen":"Sabah + Öğlen (gün içinde iki etkinlik)")+'</option>').join("")+
               '</select></div>'+
-              '<div class="form-field"><label>Form Açılış Tarihi/Saati</label><input type="datetime-local" name="opensAt" required value="'+(editing?dtLocal(editing.formOpensAt):"")+'"></div>'+
-              '<div class="form-field"><label>Form Kapanış Tarihi/Saati</label><input type="datetime-local" name="closesAt" required value="'+(editing?dtLocal(editing.formClosesAt):"")+'"></div>'+
+              '<div class="form-field"><label>Form Açılış Tarihi/Saati <small>(boş bırakılırsa hemen açılır)</small></label><input type="datetime-local" name="opensAt" value="'+(editing?dtLocal(editing.formOpensAt):"")+'"></div>'+
+              '<div class="form-field"><label>Form Kapanış Tarihi/Saati <small>(boş bırakılırsa etkinlikten 2 ay sonra kapanır)</small></label><input type="datetime-local" name="closesAt" value="'+(editing?dtLocal(editing.formClosesAt):"")+'"></div>'+
             '</div>'+
             '<div style="display:flex;gap:10px;">'+
               '<button class="btn btn-primary" type="submit">'+(editing?"Etkinliği Güncelle":"Etkinliği Oluştur")+'</button>'+
@@ -1964,8 +1964,8 @@ table.data-table tr:hover td{ background:rgba(21,122,140,0.05); }
           ) : '<div class="empty-note">Henüz fotoğraf eklenmedi.</div>')+
           (Store.mode==="supabase" ? (
             '<form id="eventPhotoUploadForm" style="margin-top:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">'+
-              '<input type="file" name="photoFile" accept="image/*" required>'+
-              '<button class="btn btn-primary btn-sm" type="submit">Fotoğraf Ekle</button>'+
+              '<input type="file" name="photoFile" accept="image/*" multiple required>'+
+              '<button class="btn btn-primary btn-sm" type="submit">Fotoğraf(ları) Ekle</button>'+
             '</form>'
           ) : '<p class="hint" style="margin-top:14px;">Fotoğraf yükleme yalnızca gerçek veritabanı (Supabase) bağlıyken kullanılabilir.</p>')+
         '</div>'
@@ -2381,6 +2381,17 @@ table.data-table tr:hover td{ background:rgba(21,122,140,0.05); }
           formOpensAt: fd.get("opensAt"),
           formClosesAt: fd.get("closesAt")
         };
+        /* Boş bırakılan form tarihleri otomatik doldurulur: form hemen açılır,
+           etkinlik gününden 2 ay sonra (gün sonunda) kapanır. */
+        if(!data.formOpensAt){
+          const n = new Date(); n.setSeconds(0,0);
+          data.formOpensAt = new Date(n.getTime()-n.getTimezoneOffset()*60000).toISOString().slice(0,16);
+        }
+        if(!data.formClosesAt){
+          const base = data.date ? new Date(data.date+"T23:59") : new Date();
+          base.setMonth(base.getMonth()+2);
+          data.formClosesAt = new Date(base.getTime()-base.getTimezoneOffset()*60000).toISOString().slice(0,16);
+        }
         if(editId){
           const res = await Store.updateDoc("events", editId, data);
           if(res && res.ok===false){ toast("Etkinlik güncellenemedi: "+(res.error||"bilinmeyen hata"), true); return; }
@@ -2516,14 +2527,23 @@ table.data-table tr:hover td{ background:rgba(21,122,140,0.05); }
       eventPhotoUploadForm.addEventListener("submit", async function(ev){
         ev.preventDefault();
         const fileInput = eventPhotoUploadForm.querySelector("input[name=photoFile]");
-        const file = fileInput && fileInput.files && fileInput.files[0];
-        if(!file){ toast("Lütfen bir fotoğraf seçin.", true); return; }
+        const files = fileInput && fileInput.files ? Array.prototype.slice.call(fileInput.files) : [];
+        if(!files.length){ toast("Lütfen en az bir fotoğraf seçin.", true); return; }
         if(!teacherEditingShowcaseId){ toast("Önce bir vitrin etkinliği seçin.", true); return; }
         const submitBtn = eventPhotoUploadForm.querySelector("button[type=submit]");
-        if(submitBtn){ submitBtn.disabled = true; submitBtn.textContent = "Yükleniyor…"; }
-        const res = await uploadEventPhoto(teacherEditingShowcaseId, file);
-        if(!res.ok){ toast("Fotoğraf eklenemedi: "+(res.msg||"bilinmeyen hata"), true); if(submitBtn){ submitBtn.disabled=false; submitBtn.textContent="Fotoğraf Ekle"; } return; }
-        toast("Fotoğraf eklendi.");
+        if(submitBtn) submitBtn.disabled = true;
+        let okCount = 0; const errors = [];
+        /* Sıra numarası çakışmasın diye dosyalar sırayla yüklenir. */
+        for(let i=0;i<files.length;i++){
+          if(submitBtn) submitBtn.textContent = "Yükleniyor… ("+(i+1)+"/"+files.length+")";
+          const res = await uploadEventPhoto(teacherEditingShowcaseId, files[i]);
+          if(res.ok) okCount++; else errors.push((files[i].name||"dosya")+": "+(res.msg||"bilinmeyen hata"));
+        }
+        if(errors.length){
+          toast(okCount+" fotoğraf eklendi, "+errors.length+" başarısız. "+errors[0], true);
+        } else {
+          toast(okCount+" fotoğraf eklendi.");
+        }
         render();
       });
     }
