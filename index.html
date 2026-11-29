@@ -1889,7 +1889,7 @@ table.data-table tr:hover td{ background:rgba(21,122,140,0.05); }
                 ["sabah","ogle","tam-gun"].map(v=>'<option value="'+v+'" '+(editing&&editing.timeSlot===v?"selected":"")+'>'+(v==="sabah"?"Sabah":v==="ogle"?"Öğlen":"Sabah + Öğlen (gün içinde iki etkinlik)")+'</option>').join("")+
               '</select></div>'+
               '<div class="form-field"><label>Form Açılış Tarihi/Saati <small>(boş bırakılırsa hemen açılır)</small></label><input type="datetime-local" name="opensAt" value="'+(editing?dtLocal(editing.formOpensAt):"")+'"></div>'+
-              '<div class="form-field"><label>Form Kapanış Tarihi/Saati <small>(boş bırakılırsa etkinlikten 5 gün sonra kapanır)</small></label><input type="datetime-local" name="closesAt" value="'+(editing?dtLocal(editing.formClosesAt):"")+'"></div>'+
+              '<div class="form-field"><label>Form Kapanış Tarihi/Saati <small>(boş bırakılırsa etkinlikten 2 ay sonra kapanır)</small></label><input type="datetime-local" name="closesAt" value="'+(editing?dtLocal(editing.formClosesAt):"")+'"></div>'+
             '</div>'+
             '<div style="display:flex;gap:10px;">'+
               '<button class="btn btn-primary" type="submit">'+(editing?"Etkinliği Güncelle":"Etkinliği Oluştur")+'</button>'+
@@ -2382,14 +2382,14 @@ table.data-table tr:hover td{ background:rgba(21,122,140,0.05); }
           formClosesAt: fd.get("closesAt")
         };
         /* Boş bırakılan form tarihleri otomatik doldurulur: form hemen açılır,
-           etkinlik gününden 5 gün sonra (gün sonunda) kapanır. */
+           etkinlik gününden 2 ay sonra (gün sonunda) kapanır. */
         if(!data.formOpensAt){
           const n = new Date(); n.setSeconds(0,0);
           data.formOpensAt = new Date(n.getTime()-n.getTimezoneOffset()*60000).toISOString().slice(0,16);
         }
         if(!data.formClosesAt){
           const base = data.date ? new Date(data.date+"T23:59") : new Date();
-          base.setDate(base.getDate()+5);
+          base.setMonth(base.getMonth()+2);
           data.formClosesAt = new Date(base.getTime()-base.getTimezoneOffset()*60000).toISOString().slice(0,16);
         }
         if(editId){
